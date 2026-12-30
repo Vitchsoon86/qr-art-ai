@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>SmartGuard Pro — حارس الذكي</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .tab-btn.active {
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div id="app" class="max-w-6xl mx-auto p-3 sm:p-6">
+    <!-- Header -->
+    <header class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-3 h-3 rounded-full bg-emerald-400"></span>
+          <h1 id="company-title" class="text-xl sm:text-2xl font-extrabold">SmartGuard Pro — حارس الذكي</h1>
+        </div>
+        <p id="company-subtitle" class="text-slate-300 text-xs sm:text-sm mt-1">نظام إدارة البوابات وسجل الزوار — نسخة مستقلة</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+        <span id="active-gate-badge" class="bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-3 py-1.5 rounded-xl font-bold">
+          البوابة الحالية: البوابة الرئيسية
+        </span>
+        <span id="support-phone-badge" class="bg-slate-800 text-slate-200 px-3 py-1.5 rounded-xl">
+          الدعم: غير محدد
+        </span>
+      </div>
+    </header>
+
+    <!-- Gate Switcher -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 mb-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-bold text-slate-700">البوابة التي يقف عليها فرد الأمن الآن:</h2>
+        <span class="text-xs text-slate-500">اختر البوابة لتسجيل الزيارات عليها مباشرة</span>
+      </div>
+      <div id="gates-bar" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"></div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2 mb-5">
+      <button onclick="switchTab('entry')" id="tab-entry" class="tab-btn active px-4 py-2.5 rounded-xl bg-white text-slate-800 font-bold text-sm shadow-sm border border-slate-200">
+        تسجيل زائر جديد
+      </button>
+      <button onclick="switchTab('logs')" id="tab-logs" class="tab-btn px-4 py-2.5 rounded-xl bg-white text-slate-800 font-bold text-sm shadow-sm border border-slate-200">
+        سجل الزيارات (<span id="logs-count">0</span>)
+      </button>
+      <button onclick="switchTab('settings')" id="tab-settings" class="tab-btn px-4 py-2.5 rounded-xl bg-white text-slate-800 font-bold text-sm shadow-sm border border-slate-200">
+        إعدادات الشركة وتصدير نسخة العميل
+      </button>
+    </nav>
+
+    <!-- Tab 1: Visitor Entry -->
+    <main id="view-entry" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Card Capture & Auto Transfer -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-base text-slate-800">1. تصوير أو رفع البطاقة ونقل البيانات</h3>
+          <span class="text-[11px] bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-semibold">حذف تلقائي للصورة</span>
+        </div>
+
+        <p class="text-xs text-slate-600 leading-relaxed">
+          صوّر البطاقة أو ارفع صورتها؛ سيقوم النظام بنقل <strong>الاسم</strong> و<strong>الرقم القومي</strong> و<strong>العنوان</strong> إلى خاناتهم وتثبيت <strong>التاريخ والوقت</strong>، ثم يحذف الصورة فوراً.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="cursor-pointer bg-slate-900 hover:bg-slate-800 text-white text-center py-3 px-3 rounded-xl font-bold text-sm transition">
+            تصوير البطاقة بالكاميرا
+            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleCardImage(event)" />
+          </label>
+          <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-800 text-center py-3 px-3 rounded-xl font-bold text-sm border border-slate-300 transition">
+            رفع صورة من الجهاز
+            <input type="file" accept="image/*" class="hidden" onchange="handleCardImage(event)" />
+          </label>
+        </div>
+
+        <div id="ocr-status" class="text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          في انتظار تصوير البطاقة أو رفع صورتها...
+        </div>
+
+        <!-- Flexible Date & Time -->
+        <div class="border-t border-slate-100 pt-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-sm text-slate-800">2. تاريخ ووقت الدخول (مرن / يدوي)</h4>
+            <button type="button" onclick="setNowDateTime()" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold">
+              ضبط على "الآن"
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">التاريخ</label>
+              <input type="date" id="entry-date" onchange="markTimeManual()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">الساعة</label>
+              <input type="time" id="entry-time" onchange="markTimeManual()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <p id="time-mode-note" class="text-[11px] text-slate-500">الوضع الحالي: تلقائي لحظة التسجيل</p>
+        </div>
+      </div>
+
+      <!-- Visitor Fields Form -->
+      <form onsubmit="saveVisitor(event)" class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <h3 class="font-extrabold text-base text-slate-800">بيانات الزائر المسجلة</h3>
+          <span id="form-gate-label" class="text-xs font-extrabold bg-slate-900 text-white px-3 py-1 rounded-lg">
+            البوابة: البوابة الرئيسية
+          </span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">الاسم الكامل *</label>
+          <input type="text" id="visitor-name" required placeholder="مثال: أحمد محمود حسن" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-slate-900" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">الرقم القومي / الهوية *</label>
+            <input type="text" id="visitor-nid" required placeholder="14 رقم" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">سبب الدخول</label>
+            <select id="visitor-purpose" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-slate-900">
+              <option value="زيارة">زيارة</option>
+              <option value="توصيل / دليفري">توصيل / دليفري</option>
+              <option value="صيانة / مقاولات">صيانة / مقاولات</option>
+              <option value="مقابلة / عمل">مقابلة / عمل</option>
+              <option value="أخرى">أخرى</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">العنوان</label>
+          <input type="text" id="visitor-address" placeholder="العنوان كما يظهر في البطاقة" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-slate-900" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">الشخص المقصود / الوحدة</label>
+            <input type="text" id="visitor-host" placeholder="مثال: فيلا 14 أو أ/ كريم" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">اسم فرد الأمن</label>
+            <input type="text" id="guard-name" placeholder="اسم فرد الأمن المناوب" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-slate-900" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center gap-3">
+          <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 px-5 rounded-xl text-sm shadow-sm transition">
+            حفظ وتسجيل الدخول
+          </button>
+          <button type="button" onclick="clearForm()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-4 rounded-xl text-sm transition">
+            تفريغ الحقول
+          </button>
+        </div>
+
+        <div id="save-feedback" class="hidden text-xs font-bold p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200"></div>
+      </form>
+    </main>
+
+    <!-- Tab 2: Visitor Logs -->
+    <section id="view-logs" class="hidden bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="font-extrabold text-base text-slate-800">سجل الزيارات المسجلة</h3>
+          <p class="text-xs text-slate-500">يمكن تصدير السجل بالكامل بصيغة CSV أو JSON</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl">
+            تصدير Excel / CSV
+          </button>
+          <button onclick="exportJSON()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">
+            تصدير JSON
+          </button>
+          <button onclick="clearAllLogs()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold px-3.5 py-2 rounded-xl">
+            مسح السجل
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-right border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+              <th class="p-2.5 font-bold">الاسم</th>
+              <th class="p-2.5 font-bold">الرقم القومي</th>
+              <th class="p-2.5 font-bold">العنوان</th>
+              <th class="p-2.5 font-bold">البوابة</th>
+              <th class="p-2.5 font-bold">السبب / المقصود</th>
+              <th class="p-2.5 font-bold">التاريخ والوقت</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: Company White-Label Settings -->
+    <section id="view-settings" class="hidden bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-5">
+      <div>
+        <h3 class="font-extrabold text-base text-slate-800">تخصيص هوية الشركة وتصدير نسخة مستقلة للعميل</h3>
+        <p class="text-xs text-slate-500 mt-1">
+          عدّل بيانات الشركة وعدد بواباتها وأسماءها، ثم حمّل نسخة مستقلة جاهزة للرفع على Netlify أو تحويلها إلى APK.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">اسم الشركة أو الكومباوند</label>
+          <input type="text" id="cfg-company-name" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">الوصف الفرعي</label>
+          <input type="text" id="cfg-company-subtitle" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">عدد البوابات المفعّلة (1 إلى 6)</label>
+          <select id="cfg-gate-count" onchange="renderGateNameInputs()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white">
+            <option value="1">1 بوابة</option>
+            <option value="2">2 بوابة</option>
+            <option value="3">3 بوابات</option>
+            <option value="4">4 بوابات</option>
+            <option value="5">5 بوابات</option>
+            <option value="6" selected>6 بوابات</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">رقم الدعم الفني</label>
+          <input type="text" id="cfg-support-phone" placeholder="مثال: 01000000000" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-2">أسماء البوابات</label>
+        <div id="cfg-gate-names" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <div class="flex flex-wrap gap-3 pt-2">
+        <button onclick="applyCompanyConfig()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm px-4 py-2.5 rounded-xl">
+          حفظ الإعدادات في النسخة الحالية
+        </button>
+        <button onclick="downloadClientStandaloneHTML()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm px-4 py-2.5 rounded-xl">
+          تحميل ملف العميل المستقل (index.html)
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const DEFAULT_CONFIG = {
+      companyName: "SmartGuard Pro — حارس الذكي",
+      companySubtitle: "نظام إدارة البوابات وسجل الزوار — نسخة مستقلة",
+      gateCount: 6,
+      gateNames: [
+        "البوابة الرئيسية",
+        "بوابة الزوار",
+        "بوابة الخدمات والدليفري",
+        "بوابة الخروج",
+        "البوابة الخلفية",
+        "بوابة المقاولين"
+      ],
+      supportPhone: ""
+    };
+
+    let config = JSON.parse(localStorage.getItem("sg_config_v1") || "null") || { ...DEFAULT_CONFIG };
+    let activeGateIndex = parseInt(localStorage.getItem("sg_active_gate_v1") || "0", 10) || 0;
+    let logs = JSON.parse(localStorage.getItem("sg_logs_v1") || "[]");
+    let isManualTime = false;
+
+    function normalizeDigits(str) {
+      if (!str) return "";
+      const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
+      const easternDigits = "۰۱۲۳۴۵۶۷۸۹";
+      return str
+        .replace(/[٠-٩]/g, d => arabicDigits.indexOf(d))
+        .replace(/[۰-۹]/g, d => easternDigits.indexOf(d));
+    }
+
+    function setNowDateTime() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const hh = String(now.getHours()).padStart(2, "0");
+      const min = String(now.getMinutes()).padStart(2, "0");
+      document.getElementById("entry-date").value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById("entry-time").value = `${hh}:${min}`;
+      isManualTime = false;
+      document.getElementById("time-mode-note").textContent = "الوضع الحالي: تلقائي لحظة التسجيل";
+    }
+
+    function markTimeManual() {
+      isManualTime = true;
+      document.getElementById("time-mode-note").textContent = "الوضع الحالي: تعديل يدوي (معدّل يدوياً)";
+    }
+
+    function getActiveGateName() {
+      const count = Math.min(Math.max(parseInt(config.gateCount, 10) || 6, 1), 6);
+      if (activeGateIndex >= count) activeGateIndex = 0;
+      return config.gateNames[activeGateIndex] || `بوابة ${activeGateIndex + 1}`;
+    }
+
+    function renderHeaderAndGates() {
+      document.getElementById("company-title").textContent = config.companyName;
+      document.title = config.companyName;
+      document.getElementById("company-subtitle").textContent = config.companySubtitle;
+      document.getElementById("support-phone-badge").textContent = config.supportPhone
+        ? `الدعم: ${config.supportPhone}`
+        : "الدعم: غير محدد";
+
+      const gateName = getActiveGateName();
+      document.getElementById("active-gate-badge").textContent = `البوابة الحالية: ${gateName}`;
+      document.getElementById("form-gate-label").textContent = `البوابة: ${gateName}`;
+
+      const count = Math.min(Math.max(parseInt(config.gateCount, 10) || 6, 1), 6);
+      const bar = document.getElementById("gates-bar");
+      bar.innerHTML = "";
+
+      for (let i = 0; i < count; i++) {
+        const name = config.gateNames[i] || `بوابة ${i + 1}`;
+        const isSelected = i === activeGateIndex;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = isSelected
+          ? "bg-slate-900 text-white border border-slate-900 rounded-xl px-3 py-2.5 text-xs font-extrabold shadow-sm text-center"
+          : "bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-center";
+        btn.textContent = name;
+        btn.onclick = () => {
+          activeGateIndex = i;
+          localStorage.setItem("sg_active_gate_v1", String(i));
+          renderHeaderAndGates();
+        };
+        bar.appendChild(btn);
+      }
+    }
+
+    async function handleCardImage(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      setNowDateTime();
+      const statusEl = document.getElementById("ocr-status");
+      statusEl.textContent = "جاري نقل البيانات من البطاقة وتثبيت التوقيت...";
+
+      try {
+        const reader = new FileReader();
+        let dataUrl = await new Promise((resolve, reject) => {
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+        let extractedText = "";
+        if (window.Tesseract) {
+          const result = await window.Tesseract.recognize(dataUrl, "ara+eng");
+          extractedText = (result && result.data && result.data.text) ? result.data.text : "";
+        }
+        dataUrl = null;
+
+        const cleaned = normalizeDigits(extractedText);
+        const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+        const nidMatch = cleaned.match(/\b\d{14}\b/) || cleaned.match(/\d{12,16}/);
+        if (nidMatch) {
+          document.getElementById("visitor-nid").value = nidMatch[0].trim();
+        }
+
+        const candidateLines = lines.filter(l => !/بطاقة|تحقيق|شخصية|مصر|العربية|جمهورية|\d{6,}/i.test(l));
+        if (candidateLines[0] && !document.getElementById("visitor-name").value) {
+          document.getElementById("visitor-name").value = candidateLines[0];
+        }
+        if (candidateLines[1] && !document.getElementById("visitor-address").value) {
+          document.getElementById("visitor-address").value = candidateLines.slice(1, 3).join(" - ");
+        }
+
+        statusEl.textContent = "تم نقل البيانات المتاحة وتثبيت التوقيت، وتم حذف الصورة فوراً من الذاكرة.";
+      } catch (err) {
+        statusEl.textContent = "تم تثبيت التوقيت وحذف الصورة؛ يمكنك مراجعة أو إكمال الخانات يدوياً.";
+      } finally {
+        event.target.value = "";
+      }
+    }
+
+    function saveVisitor(e) {
+      e.preventDefault();
+      const name = document.getElementById("visitor-name").value.trim();
+      const nid = normalizeDigits(document.getElementById("visitor-nid").value.trim());
+      const address = document.getElementById("visitor-address").value.trim();
+      const purpose = document.getElementById("visitor-purpose").value;
+      const host = document.getElementById("visitor-host").value.trim();
+      const guard = document.getElementById("guard-name").value.trim();
+      const dateVal = document.getElementById("entry-date").value;
+      const timeVal = document.getElementById("entry-time").value;
+      const gateName = getActiveGateName();
+
+      if (!name || !nid) return;
+
+      const record = {
+        id: Date.now(),
+        name,
+        nid,
+        address,
+        gate: gateName,
+        purpose,
+        host,
+        guard,
+        date: dateVal,
+        time: timeVal,
+        manualTime: isManualTime
+      };
+
+      logs.unshift(record);
+      localStorage.setItem("sg_logs_v1", JSON.stringify(logs));
+      renderLogs();
+
+      const fb = document.getElementById("save-feedback");
+      fb.classList.remove("hidden");
+      fb.textContent = `تم تسجيل دخول (${name}) عند (${gateName}) في (${dateVal} ${timeVal})${isManualTime ? " [معدّل يدوياً]" : ""}.`;
+      clearForm(false);
+      setNowDateTime();
+    }
+
+    function clearForm(hideFeedback = true) {
+      document.getElementById("visitor-name").value = "";
+      document.getElementById("visitor-nid").value = "";
+      document.getElementById("visitor-address").value = "";
+      document.getElementById("visitor-host").value = "";
+      if (hideFeedback) {
+        document.getElementById("save-feedback").classList.add("hidden");
+      }
+    }
+
+    function renderLogs() {
+      document.getElementById("logs-count").textContent = String(logs.length);
+      const tbody = document.getElementById("logs-tbody");
+      if (!logs.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">لا توجد زيارات مسجلة حتى الآن.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = logs.map(item => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 font-bold text-slate-800">${escapeHtml(item.name)}</td>
+          <td class="p-2.5 font-mono text-slate-700">${escapeHtml(item.nid)}</td>
+          <td class="p-2.5 text-slate-600">${escapeHtml(item.address || "-")}</td>
+          <td class="p-2.5"><span class="bg-slate-100 text-slate-800 px-2 py-1 rounded-lg text-xs font-bold">${escapeHtml(item.gate)}</span></td>
+          <td class="p-2.5 text-slate-600">${escapeHtml(item.purpose)}${item.host ? " — " + escapeHtml(item.host) : ""}</td>
+          <td class="p-2.5 text-slate-700">${escapeHtml(item.date)} ${escapeHtml(item.time)}${item.manualTime ? ' <span class="text-[11px] text-amber-700 font-bold">(معدّل يدوياً)</span>' : ""}</td>
+        </tr>
+      `).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function exportCSV() {
+      if (!logs.length) return;
+      const headers = ["الاسم", "الرقم القومي", "العنوان", "البوابة", "سبب الدخول", "الشخص المقصود / الوحدة", "فرد الأمن", "التاريخ", "الساعة", "تعديل يدوي"];
+      const rows = logs.map(r => [
+        r.name, r.nid, r.address || "", r.gate, r.purpose, r.host || "", r.guard || "", r.date, r.time, r.manualTime ? "نعم" : "لا"
+      ]);
+      const csvContent = "\uFEFF" + [headers, ...rows]
+        .map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))
+        .join("\n");
+
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      downloadBlob(blob, `smartguard-logs-${Date.now()}.csv`);
+    }
+
+    function exportJSON() {
+      if (!logs.length) return;
+      const blob = new Blob([JSON.stringify(logs, null, 2)], { type: "application/json" });
+      downloadBlob(blob, `smartguard-logs-${Date.now()}.json`);
+    }
+
+    function clearAllLogs() {
+      if (!logs.length) return;
+      if (!confirm("هل أنت متأكد من مسح سجل الزيارات بالكامل؟")) return;
+      logs = [];
+      localStorage.setItem("sg_logs_v1", "[]");
+      renderLogs();
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function switchTab(tab) {
+      ["entry", "logs", "settings"].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+        document.getElementById(`tab-${t}`).classList.toggle("active", t === tab);
+      });
+      if (tab === "settings") {
+        populateSettingsForm();
+      }
+    }
+
+    function populateSettingsForm() {
+      document.getElementById("cfg-company-name").value = config.companyName || "";
+      document.getElementById("cfg-company-subtitle").value = config.companySubtitle || "";
+      document.getElementById("cfg-gate-count").value = String(config.gateCount || 6);
+      document.getElementById("cfg-support-phone").value = config.supportPhone || "";
+      renderGateNameInputs();
+    }
+
+    function renderGateNameInputs() {
+      const count = parseInt(document.getElementById("cfg-gate-count").value, 10) || 6;
+      const container = document.getElementById("cfg-gate-names");
+      container.innerHTML = "";
+      for (let i = 0; i < count; i++) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.id = `cfg-gate-name-${i}`;
+        input.value = config.gateNames[i] || `بوابة ${i + 1}`;
+        input.placeholder = `اسم البوابة ${i + 1}`;
+        input.className = "rounded-xl border border-slate-300 px-3 py-2 text-sm";
+        container.appendChild(input);
+      }
+    }
+
+    function readConfigFromForm() {
+      const count = parseInt(document.getElementById("cfg-gate-count").value, 10) || 6;
+      const gateNames = [];
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById(`cfg-gate-name-${i}`);
+        gateNames.push(el && el.value.trim() ? el.value.trim() : (config.gateNames[i] || `بوابة ${i + 1}`));
+      }
+      return {
+        companyName: document.getElementById("cfg-company-name").value.trim() || DEFAULT_CONFIG.companyName,
+        companySubtitle: document.getElementById("cfg-company-subtitle").value.trim() || DEFAULT_CONFIG.companySubtitle,
+        gateCount: count,
+        gateNames,
+        supportPhone: document.getElementById("cfg-support-phone").value.trim(),
+        configStamp: Date.now()
+      };
+    }
+
+    function applyCompanyConfig() {
+      config = readConfigFromForm();
+      localStorage.setItem("sg_config_v1", JSON.stringify(config));
+      renderHeaderAndGates();
+      alert("تم حفظ إعدادات الشركة والبوابات.");
+    }
+
+    function downloadClientStandaloneHTML() {
+      const clientCfg = readConfigFromForm();
+      const clone = document.documentElement.cloneNode(true);
+
+      // Reset tabs and dynamic fields in exported copy
+      ["entry", "logs", "settings"].forEach(t => {
+        const view = clone.querySelector(`#view-${t}`);
+        const tab = clone.querySelector(`#tab-${t}`);
+        if (view) view.classList.toggle("hidden", t !== "entry");
+        if (tab) tab.classList.toggle("active", t === "entry");
+      });
+
+      const resetIds = ["visitor-name", "visitor-nid", "visitor-address", "visitor-host", "guard-name", "entry-date", "entry-time"];
+      resetIds.forEach(id => {
+        const el = clone.querySelector(`#${id}`);
+        if (el) el.setAttribute("value", "");
+      });
+
+      const gatesBar = clone.querySelector("#gates-bar");
+      if (gatesBar) gatesBar.innerHTML = "";
+      const tbody = clone.querySelector("#logs-tbody");
+      if (tbody) tbody.innerHTML = "";
+      const logsCount = clone.querySelector("#logs-count");
+      if (logsCount) logsCount.textContent = "0";
+      const fb = clone.querySelector("#save-feedback");
+      if (fb) {
+        fb.classList.add("hidden");
+        fb.textContent = "";
+      }
+      const cfgGates = clone.querySelector("#cfg-gate-names");
+      if (cfgGates) cfgGates.innerHTML = "";
+
+      // Remove previous injected config if any
+      clone.querySelectorAll("script[data-client-config]").forEach(s => s.remove());
+
+      const head = clone.querySelector("head");
+      const cfgScript = document.createElement("script");
+      cfgScript.setAttribute("data-client-config", "true");
+      cfgScript.textContent = `window.__CLIENT_CONFIG__ = ${JSON.stringify(clientCfg)};`;
+      head.appendChild(cfgScript);
+
+      const finalHtml = "<!DOCTYPE html>\n" + clone.outerHTML;
+      const blob = new Blob([finalHtml], { type: "text/html;charset=utf-8;" });
+      const slug = (clientCfg.companyName || "client-gate")
+        .toLowerCase()
+        .replace(/[^a-z0-9\u0600-\u06FF]+/g, "-")
+        .replace(/^-|-$/g, "") || "client-gate";
+      downloadBlob(blob, `${slug}-index.html`);
+    }
+
+    // Initialize
+    if (window.__CLIENT_CONFIG__) {
+      const stamp = String(window.__CLIENT_CONFIG__.configStamp || "");
+      if (!stamp || localStorage.getItem("sg_client_stamp") !== stamp) {
+        config = { ...DEFAULT_CONFIG, ...window.__CLIENT_CONFIG__ };
+        localStorage.setItem("sg_config_v1", JSON.stringify(config));
+        if (stamp) localStorage.setItem("sg_client_stamp", stamp);
+      }
+    }
+    setNowDateTime();
+    renderHeaderAndGates();
+    renderLogs();
+  </script>
+</body>
+</html>
